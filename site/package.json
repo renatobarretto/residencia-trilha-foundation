@@ -12,11 +12,15 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@grafana/faro-react": "^2.12.1",
+    "@grafana/faro-web-tracing": "^2.12.1",
     "amazon-cognito-identity-js": "6.3.20",
     "react": "19.2.8",
     "react-dom": "19.2.8"
   },
   "devDependencies": {
+    "@grafana/faro-rollup-plugin": "^0.13.1",
+    "@types/node": "^26.6.5",
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",
     "@vitejs/plugin-react": "6.1.0",
