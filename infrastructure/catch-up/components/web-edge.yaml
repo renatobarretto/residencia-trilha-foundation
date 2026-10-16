@@ -35,6 +35,16 @@ Resources:
         SigningBehavior: always
         SigningProtocol: sigv4
 
+  FrontendResponseHeadersPolicy:
+    Type: AWS::CloudFront::ResponseHeadersPolicy
+    Properties:
+      ResponseHeadersPolicyConfig:
+        Comment: Expoe hit/miss do CloudFront ao navegador via Server-Timing
+        Name: !Sub "${AWS::StackName}-server-timing"
+        ServerTimingHeadersConfig:
+          Enabled: true
+          SamplingRate: 100
+
   FrontendDistribution:
     Type: AWS::CloudFront::Distribution
     Properties:
@@ -60,6 +70,7 @@ Resources:
             - HEAD
             - OPTIONS
           Compress: true
+          ResponseHeadersPolicyId: !Ref FrontendResponseHeadersPolicy
           TargetOriginId: frontend-s3
           ViewerProtocolPolicy: redirect-to-https
         DefaultRootObject: index.html

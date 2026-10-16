@@ -1,0 +1,145 @@
+{
+  "__inputs": [
+    {
+      "name": "DS_LOKI",
+      "label": "Loki",
+      "description": "Datasource de logs do Grafana Cloud (grafanacloud-<stack>-logs)",
+      "type": "datasource",
+      "pluginId": "loki",
+      "pluginName": "Loki"
+    }
+  ],
+  "title": "CloudFront - o que o cache economiza",
+  "uid": "cdn-cache-foundation-market",
+  "tags": ["cloudfront", "faro", "foundation-market"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "time": { "from": "now-6h", "to": "now" },
+  "templating": {
+    "list": [
+      {
+        "name": "app",
+        "type": "constant",
+        "query": "foundation-market",
+        "hide": 2
+      }
+    ]
+  },
+  "panels": [
+    {
+      "type": "stat",
+      "title": "Hit ratio na borda",
+      "description": "Hits / (hits + misses + refreshes). Ignora arquivos servidos do cache do próprio navegador.",
+      "gridPos": { "x": 0, "y": 0, "w": 6, "h": 6 },
+      "datasource": { "type": "loki", "uid": "${DS_LOKI}" },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "red", "value": null },
+              { "color": "orange", "value": 0.6 },
+              { "color": "green", "value": 0.85 }
+            ]
+          }
+        }
+      },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "background" },
+      "targets": [
+        {
+          "refId": "A",
+          "queryType": "instant",
+          "expr": "sum(count_over_time({app_name=\"$app\", kind=\"measurement\"} | logfmt | type=\"cdn_cache\" | context_cache=\"hit\" [$__range])) / sum(count_over_time({app_name=\"$app\", kind=\"measurement\"} | logfmt | type=\"cdn_cache\" | context_cache=~\"hit|miss|refresh\" [$__range]))"
+        }
+      ]
+    },
+    {
+      "type": "stat",
+      "title": "TTFB mediano: Miss vs Hit",
+      "description": "A diferença entre os dois é o custo de ir até a origem em us-east-1.",
+      "gridPos": { "x": 6, "y": 0, "w": 9, "h": 6 },
+      "datasource": { "type": "loki", "uid": "${DS_LOKI}" },
+      "fieldConfig": { "defaults": { "unit": "ms", "decimals": 0 } },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "textMode": "value_and_name" },
+      "targets": [
+        {
+          "refId": "A",
+          "queryType": "instant",
+          "legendFormat": "{{context_cache}}",
+          "expr": "quantile_over_time(0.5, {app_name=\"$app\", kind=\"measurement\"} | logfmt | type=\"cdn_cache\" | context_cache=~\"hit|miss\" | unwrap value_ttfb [$__range]) by (context_cache)"
+        }
+      ]
+    },
+    {
+      "type": "stat",
+      "title": "Espera pela origem (Miss, mediana)",
+      "description": "cdn-upstream-fbl: quanto a borda esperou o primeiro byte do S3.",
+      "gridPos": { "x": 15, "y": 0, "w": 9, "h": 6 },
+      "datasource": { "type": "loki", "uid": "${DS_LOKI}" },
+      "fieldConfig": { "defaults": { "unit": "ms", "decimals": 0 } },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "textMode": "value_and_name" },
+      "targets": [
+        {
+          "refId": "A",
+          "queryType": "instant",
+          "legendFormat": "{{context_pop}}",
+          "expr": "quantile_over_time(0.5, {app_name=\"$app\", kind=\"measurement\"} | logfmt | type=\"cdn_cache\" | context_cache=\"miss\" | unwrap value_origin_first_byte [$__range]) by (context_pop)"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Requisições por status de cache",
+      "gridPos": { "x": 0, "y": 6, "w": 12, "h": 9 },
+      "datasource": { "type": "loki", "uid": "${DS_LOKI}" },
+      "fieldConfig": {
+        "defaults": { "custom": { "drawStyle": "bars", "stacking": { "mode": "normal" }, "fillOpacity": 80 } },
+        "overrides": [
+          { "matcher": { "id": "byName", "options": "hit" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "green" } }] },
+          { "matcher": { "id": "byName", "options": "miss" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "red" } }] },
+          { "matcher": { "id": "byName", "options": "browser" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "blue" } }] }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "legendFormat": "{{context_cache}}",
+          "expr": "sum by (context_cache) (count_over_time({app_name=\"$app\", kind=\"measurement\"} | logfmt | type=\"cdn_cache\" [$__auto]))"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "TTFB p50 por status (ms)",
+      "gridPos": { "x": 12, "y": 6, "w": 12, "h": 9 },
+      "datasource": { "type": "loki", "uid": "${DS_LOKI}" },
+      "fieldConfig": { "defaults": { "unit": "ms" } },
+      "targets": [
+        {
+          "refId": "A",
+          "legendFormat": "{{context_cache}}",
+          "expr": "quantile_over_time(0.5, {app_name=\"$app\", kind=\"measurement\"} | logfmt | type=\"cdn_cache\" | context_cache=~\"hit|miss|refresh\" | unwrap value_ttfb [$__auto]) by (context_cache)"
+        }
+      ]
+    },
+    {
+      "type": "table",
+      "title": "Caminhos que mais pagam a origem",
+      "description": "Misses e respostas sem status (fallback de SPA via 403/404) por caminho e borda.",
+      "gridPos": { "x": 0, "y": 15, "w": 24, "h": 9 },
+      "datasource": { "type": "loki", "uid": "${DS_LOKI}" },
+      "options": { "sortBy": [{ "displayName": "Value", "desc": true }] },
+      "transformations": [{ "id": "labelsToFields", "options": { "mode": "columns" } }],
+      "targets": [
+        {
+          "refId": "A",
+          "legendFormat": "{{context_cache}} {{context_pop}} {{context_path}}",
+          "expr": "topk(20, sum by (context_cache, context_pop, context_path) (count_over_time({app_name=\"$app\", kind=\"measurement\"} | logfmt | type=\"cdn_cache\" | context_cache=~\"miss|unknown\" [$__range])))",
+          "queryType": "instant"
+        }
+      ]
+    }
+  ]
+}
