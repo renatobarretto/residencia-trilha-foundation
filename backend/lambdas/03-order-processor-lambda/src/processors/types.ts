@@ -11,7 +11,7 @@ export type OrderEvent = {
 };
 
 export type ProcessingResult = {
-  status: "processed" | "duplicate";
+  status: "processed" | "duplicate" | "failed";
   orderId: string;
   productId?: string;
   quantity?: number;

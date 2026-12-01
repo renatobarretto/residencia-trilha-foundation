@@ -57,6 +57,10 @@ A Lambda de pedidos grava o item com status `pending` antes de publicar o evento
 na SQS. A Lambda processadora usa `TransactWriteItems` para que a baixa do
 estoque e a mudança do pedido para `processed` aconteçam juntas. Assim, a tela
 de pedidos lê o estado real do DynamoDB durante todo o processamento.
+Se a condição de estoque falhar na processadora, o pedido recebe o estado final
+`failed` e a mensagem é confirmada na fila. Repetir a mensagem nunca teria
+sucesso, porque o produto não tem mais a quantidade pedida ou deixou de
+existir. Só erros transitórios, como um conflito de transação, voltam para a fila.
 O pedido também registra `buyerName` e `buyerEmail` a partir dos claims do ID
 token para que o vendedor identifique quem realizou a compra. Itens antigos,
 que possuem somente `buyerId`, continuam compatíveis com a listagem.
