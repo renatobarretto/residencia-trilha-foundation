@@ -24,7 +24,8 @@ export class RdsOrderProcessor implements OrderProcessor {
         "SELECT id, status FROM orders WHERE idempotency_key = $1 FOR UPDATE",
         [order.idempotencyKey],
       );
-      if (existing.rows[0]?.status === "processed") {
+      const existingStatus = existing.rows[0]?.status;
+      if (existingStatus === "processed" || existingStatus === "failed") {
         await client.query("ROLLBACK");
         return { status: "duplicate", orderId: order.orderId };
       }
@@ -39,7 +40,21 @@ export class RdsOrderProcessor implements OrderProcessor {
         [order.productId, order.quantity],
       );
       if (stock.rowCount === 0) {
-        throw new Error(`Insufficient stock for product ${order.productId}.`);
+        // The stock condition rejects the order permanently, so the buyer needs a final
+        // state instead of a retry that ends in the dead-letter queue.
+        await client.query("ROLLBACK");
+        const failed = await client.query(
+          "UPDATE orders SET status = 'failed' WHERE idempotency_key = $1 AND status = 'pending'",
+          [order.idempotencyKey],
+        );
+        return (failed.rowCount ?? 0) > 0
+          ? {
+            status: "failed",
+            orderId: order.orderId,
+            productId: order.productId,
+            quantity: order.quantity,
+          }
+          : { status: "duplicate", orderId: order.orderId };
       }
 
       if ((existing.rowCount ?? 0) > 0) {

@@ -1142,6 +1142,7 @@ a:focus-visible {
 .orders-table > div > b { font-size: 12px; }
 .order-status { padding: 6px 8px; color: #725204; background: #fff0b8; font-size: 8px; font-weight: 900; letter-spacing: .08em; text-transform: uppercase; }
 .order-status.processed { color: #294c1f; background: #dff1d7; }
+.order-status.failed { color: #7a1f16; background: #ffdcd6; }
 
 @media (max-width: 1080px) {
   .market-header { grid-template-columns: auto 1fr auto; }

@@ -41,6 +41,7 @@ const money = (value: number) => new Intl.NumberFormat("pt-BR", {
 }).format(value / 100);
 const orderStatusLabel = (status: string) => {
   if (status === "processed") return "Confirmado";
+  if (status === "failed") return "Não confirmado";
   if (status === "accepted" || status === "pending") return "Pendente";
   return status;
 };
@@ -265,6 +266,10 @@ function Marketplace({ user, onLogout }: { user: AuthenticatedUser; onLogout: ()
           .find((order) => order.id === orderId);
         if (trackedOrder?.status === "processed") {
           setFeedback(`Pedido ${orderId.slice(0, 8)} confirmado.`);
+          return;
+        }
+        if (trackedOrder?.status === "failed") {
+          setFeedback(`Pedido ${orderId.slice(0, 8)} não confirmado: estoque insuficiente.`);
           return;
         }
       } catch {
