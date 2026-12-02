@@ -82,7 +82,7 @@ public sealed class DynamoCommerceRepository : ICommerceRepository
         string ownerId
     )
     {
-        var response = await _dynamoDb.ScanAsync(new ScanRequest
+        var request = new ScanRequest
         {
             TableName = _tableName,
             FilterExpression = "#entity = :order AND #owner = :owner",
@@ -96,9 +96,20 @@ public sealed class DynamoCommerceRepository : ICommerceRepository
                 [":order"] = new() { S = "ORDER" },
                 [":owner"] = new() { S = ownerId },
             },
-        });
+        };
 
-        return response.Items.Select(item => new SellerOrder(
+        // DynamoDB ends a Scan response at 1 MB of read items and applies the
+        // filter after that read, so a page can stop before every matching
+        // order is read. Follow LastEvaluatedKey until the scan is exhausted.
+        var items = new List<Dictionary<string, AttributeValue>>();
+        do
+        {
+            var response = await _dynamoDb.ScanAsync(request);
+            items.AddRange(response.Items);
+            request.ExclusiveStartKey = response.LastEvaluatedKey;
+        } while (request.ExclusiveStartKey is { Count: > 0 });
+
+        return items.Select(item => new SellerOrder(
             item["id"].S,
             item["buyerId"].S,
             item["sellerId"].S,
