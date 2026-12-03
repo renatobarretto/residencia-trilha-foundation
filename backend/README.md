@@ -82,6 +82,12 @@ resource server nem scopes customizados, a SPA envia o ID token no header
 | `POST` | `/orders` | Lambda de pedidos |
 | `GET` | `/seller/orders` | Lambda de pedidos |
 
+O `PUT /products/{id}` grava apenas os campos descritivos que o vendedor
+alterou. O estoque só muda quando o corpo traz `stock` junto de `expectedStock`,
+o valor que o formulário carregou: nesse caso a gravação é condicional, e uma
+baixa feita por um pedido depois dessa leitura responde `409`. Sem
+`expectedStock`, o estoque permanece o que está gravado.
+
 As quatro operações de produto continuam na mesma Lambda de catálogo. Configure
 CORS na REST API exige um método `OPTIONS` sem authorizer em cada recurso e os
 headers `Access-Control-Allow-*` nas respostas das Lambdas proxy. O código já

@@ -21,7 +21,9 @@ export class MockProductsRepository implements ProductsRepository {
     return products.get(productId) ?? null;
   }
 
-  async update(product: Product): Promise<Product> {
+  async update(product: Product, expectedStock: number): Promise<Product | null> {
+    const current = products.get(product.id);
+    if (!current || current.stock !== expectedStock) return null;
     products.set(product.id, product);
     return product;
   }
