@@ -76,12 +76,23 @@ export class RdsProductsRepository implements ProductsRepository {
     return result.rows[0] ? mapProduct(result.rows[0]) : null;
   }
 
-  async update(product: Product): Promise<Product> {
+  async update(product: Product, expectedStock: number): Promise<Product | null> {
     const result = await pool.query<ProductRow>(
-      `UPDATE products SET name = $2, description = $3, price_cents = $4, stock = $5, image_key = $6 WHERE id = $1 RETURNING id, name, description, price_cents, stock, seller_id, image_key, created_at`,
-      [product.id, product.name, product.description, product.priceCents, product.stock, product.imageKeys[0] ?? null],
+      `UPDATE products
+          SET name = $2, description = $3, price_cents = $4, stock = $5, image_key = $6
+        WHERE id = $1 AND stock = $7
+        RETURNING id, name, description, price_cents, stock, seller_id, image_key, created_at`,
+      [
+        product.id,
+        product.name,
+        product.description,
+        product.priceCents,
+        product.stock,
+        product.imageKeys[0] ?? null,
+        expectedStock,
+      ],
     );
-    return mapProduct(result.rows[0]);
+    return result.rows[0] ? mapProduct(result.rows[0]) : null;
   }
 
   async remove(productId: string): Promise<void> {

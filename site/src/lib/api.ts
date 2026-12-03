@@ -34,6 +34,16 @@ export type ProductInput = {
   stock: number;
 };
 
+export type ProductUpdateInput = {
+  name: string;
+  description: string;
+  priceCents: number;
+  // Sent only when the seller edits the field, with the value the form loaded,
+  // so a sale processed meanwhile answers a conflict instead of being erased.
+  stock?: number;
+  expectedStock?: number;
+};
+
 type MockState = { products: Product[]; orders: Order[] };
 const apiUrl = (import.meta.env.VITE_API_URL ?? "").replace(/\/$/, "");
 const mockStateKey = "foundation-market:mock-state";
@@ -147,14 +157,21 @@ export const createProduct = async (
 export const updateProduct = async (
   user: AuthenticatedUser,
   productId: string,
-  input: ProductInput,
+  input: ProductUpdateInput,
   images: File[] = [],
 ): Promise<Product> => {
   if (isMockMode) {
     const state = readMockState();
     const product = state.products.find((item) => item.id === productId);
     if (!product || product.sellerId !== user.sub) throw new Error("Produto não encontrado.");
-    Object.assign(product, input);
+    const { stock, expectedStock, ...descriptive } = input;
+    if (stock !== undefined && expectedStock !== undefined) {
+      if (product.stock !== expectedStock) {
+        throw new Error("O estoque mudou desde que você abriu o produto. Recarregue e tente novamente.");
+      }
+      product.stock = stock;
+    }
+    Object.assign(product, descriptive);
     const normalized = normalizeProduct(product);
     if (images.length > 0) {
       normalized.imageKeys.push(...images.map((image) => image.name));

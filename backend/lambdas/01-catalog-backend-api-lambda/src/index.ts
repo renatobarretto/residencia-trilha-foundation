@@ -6,7 +6,7 @@ import type {
   APIGatewayProxyResult,
 } from "aws-lambda";
 import { getProductsRepository } from "./repositories/index.js";
-import type { ProductInput } from "./repositories/types.js";
+import type { ProductChanges, ProductInput } from "./repositories/types.js";
 
 type JsonBody = Record<string, unknown>;
 
@@ -15,6 +15,7 @@ type ProductRequest = {
   description?: string;
   priceCents?: number;
   stock?: number;
+  expectedStock?: number;
   images?: Array<{
     fileName?: string;
     contentType?: string;
@@ -75,6 +76,28 @@ const validateProduct = (input: ProductRequest) => {
     || !Number.isInteger(input.stock) || (input.stock ?? -1) < 0) {
     throw new HttpError("name, a positive priceCents and a non-negative stock are required.", 400);
   }
+};
+
+const validateProductChanges = (input: ProductRequest) => {
+  if (!input.name || !Number.isInteger(input.priceCents) || (input.priceCents ?? 0) <= 0) {
+    throw new HttpError("name and a positive priceCents are required.", 400);
+  }
+  if (input.stock !== undefined && (!Number.isInteger(input.stock) || input.stock < 0)) {
+    throw new HttpError("stock must be a non-negative integer.", 400);
+  }
+  if (input.expectedStock !== undefined
+    && (!Number.isInteger(input.expectedStock) || input.expectedStock < 0)) {
+    throw new HttpError("expectedStock must be a non-negative integer.", 400);
+  }
+};
+
+// A save changes stock only when it carries both the new value and the value the
+// seller read, so a decrement that landed after that read answers 409 instead of
+// being overwritten. A payload without expectedStock leaves stock as stored.
+const stockChangeFrom = (input: ProductRequest): ProductChanges["stock"] => {
+  if (input.stock === undefined || input.expectedStock === undefined) return undefined;
+  if (input.stock === input.expectedStock) return undefined;
+  return { value: input.stock, expected: input.expectedStock };
 };
 
 const productIdFrom = (path?: string | null): string | null => {
@@ -174,17 +197,24 @@ export const handler = async (
       if (!current) throw new HttpError("Product not found.", 404);
       if (current.sellerId !== userId) throw new HttpError("You can only edit your own products.", 403);
       const input = parseBody(event);
-      validateProduct(input);
+      validateProductChanges(input);
       const imageUploads = await createImageUploads({ productId, sellerId: userId, images: input.images });
-      const updated: ProductInput = {
+      const stockChange = stockChangeFrom(input);
+      const updated = await repository.update({
         ...current,
         name: input.name as string,
         description: input.description ?? "",
         priceCents: input.priceCents as number,
-        stock: input.stock as number,
         imageKeys: [...current.imageKeys, ...imageUploads.map((upload) => upload.key)].slice(0, 8),
-      };
-      return json(200, { product: await withImageUrls(await repository.update(updated)), imageUploads });
+        stock: stockChange ? stockChange.value : current.stock,
+      }, stockChange ? stockChange.expected : current.stock);
+      if (!updated) {
+        throw new HttpError(
+          "Product or stock changed since you opened the editor. Reload and try again.",
+          409,
+        );
+      }
+      return json(200, { product: await withImageUrls(updated), imageUploads });
     }
 
     if (productId && method === "DELETE") {

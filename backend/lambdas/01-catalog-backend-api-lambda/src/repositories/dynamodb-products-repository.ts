@@ -60,10 +60,20 @@ export class DynamoDbProductsRepository implements ProductsRepository {
     return result.Item ? toProduct(result.Item as ProductItem) : null;
   }
 
-  async update(product: Product): Promise<Product> {
+  async update(product: Product, expectedStock: number): Promise<Product | null> {
     const item: ProductItem = { ...product, pk: `PRODUCT#${product.id}`, entityType: "PRODUCT" };
-    await client.send(new PutCommand({ TableName: tableName(), Item: item }));
-    return product;
+    try {
+      await client.send(new PutCommand({
+        TableName: tableName(),
+        Item: item,
+        ConditionExpression: "attribute_exists(pk) AND stock = :expectedStock",
+        ExpressionAttributeValues: { ":expectedStock": expectedStock },
+      }));
+      return product;
+    } catch (error) {
+      if ((error as { name?: string }).name === "ConditionalCheckFailedException") return null;
+      throw error;
+    }
   }
 
   async remove(productId: string): Promise<void> {

@@ -389,7 +389,7 @@ function Marketplace({ user, onLogout }: { user: AuthenticatedUser; onLogout: ()
 
 function ProductDialog({ user, product, onClose, onSaved }: { user: AuthenticatedUser; product: Product | null; onClose: () => void; onSaved: () => Promise<void> }) {
   const [name, setName] = useState(product?.name ?? ""); const [description, setDescription] = useState(product?.description ?? "");
-  const [price, setPrice] = useState(product ? String(product.priceCents / 100).replace(".", ",") : ""); const [stock, setStock] = useState(String(product?.stock ?? 1));
+  const [price, setPrice] = useState(product ? String(product.priceCents / 100).replace(".", ",") : ""); const loadedStock = String(product?.stock ?? 1); const [stock, setStock] = useState(loadedStock);
   const [images, setImages] = useState<File[]>([]); const [saving, setSaving] = useState(false); const [error, setError] = useState("");
   const [imagePreviews, setImagePreviews] = useState<string[]>([]);
   const [previewImage, setPreviewImage] = useState<number | null>(null);
@@ -407,8 +407,13 @@ function ProductDialog({ user, product, onClose, onSaved }: { user: Authenticate
     const priceCents = Math.round(Number(price.replace(",", ".")) * 100); const stockValue = Number(stock);
     if (!name.trim() || !Number.isInteger(priceCents) || priceCents <= 0 || !Number.isInteger(stockValue) || stockValue < 0) return setError("Informe nome, preço e estoque válidos.");
     setSaving(true);
-    const input = { name: name.trim(), description: description.trim(), priceCents, stock: stockValue };
-    const operation = product ? updateProduct(user, product.id, input, images) : createProduct(user, input, images);
+    const descriptive = { name: name.trim(), description: description.trim(), priceCents };
+    const stockEdited = stockValue !== Number(loadedStock);
+    const operation = product
+      ? updateProduct(user, product.id, stockEdited
+        ? { ...descriptive, stock: stockValue, expectedStock: Number(loadedStock) }
+        : descriptive, images)
+      : createProduct(user, { ...descriptive, stock: stockValue }, images);
     void operation.then(onSaved).catch((failure) => setError(errorMessage(failure))).finally(() => setSaving(false));
   };
   return <div className="dialog-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}><section className="product-dialog" role="dialog" aria-modal="true"><header><div><span>{product ? "EDITAR PRODUTO" : "NOVO PRODUTO"}</span><h2>{product ? "Atualize produto e estoque." : "Cadastre o que você quer vender."}</h2></div><button onClick={onClose}>×</button></header><form onSubmit={submit}>
