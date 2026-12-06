@@ -49,6 +49,18 @@ public sealed class RdsCommerceRepository : ICommerceRepository
         await command.ExecuteNonQueryAsync();
     }
 
+    public async Task<bool> MarkOrderFailed(string orderId)
+    {
+        await using var connection = new NpgsqlConnection(_connectionString);
+        await connection.OpenAsync();
+        await using var command = new NpgsqlCommand(
+            "UPDATE orders SET status = 'failed' WHERE id = @id AND status = 'pending'",
+            connection
+        );
+        command.Parameters.AddWithValue("id", orderId);
+        return await command.ExecuteNonQueryAsync() > 0;
+    }
+
     public async Task<IReadOnlyList<SellerOrder>> ListSellerOrders(string sellerId)
     {
         await using var connection = new NpgsqlConnection(_connectionString);

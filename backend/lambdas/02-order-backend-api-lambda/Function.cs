@@ -47,7 +47,7 @@ public sealed class Function
                 ?? new Dictionary<string, string>();
 
             if (method == "POST" && path == "/orders")
-                return await CreateOrder(request, claims);
+                return await CreateOrder(request, claims, context);
 
             if (method == "GET" && path == "/orders")
                 return await ListBuyerOrders(claims);
@@ -70,7 +70,8 @@ public sealed class Function
 
     private async Task<APIGatewayProxyResponse> CreateOrder(
         APIGatewayProxyRequest request,
-        IDictionary<string, string> claims
+        IDictionary<string, string> claims,
+        ILambdaContext context
     )
     {
         var input = JsonSerializer.Deserialize<CreateOrderRequest>(request.Body ?? "{}", JsonOptions);
@@ -113,11 +114,32 @@ public sealed class Function
 
         await _repository.CreatePendingOrder(pendingOrder, orderEvent.IdempotencyKey);
 
-        await _sqs.SendMessageAsync(new SendMessageRequest
+        try
         {
-            QueueUrl = _queueUrl,
-            MessageBody = JsonSerializer.Serialize(orderEvent, JsonOptions),
-        });
+            await _sqs.SendMessageAsync(new SendMessageRequest
+            {
+                QueueUrl = _queueUrl,
+                MessageBody = JsonSerializer.Serialize(orderEvent, JsonOptions),
+            });
+        }
+        catch (Exception exception)
+        {
+            context.Logger.LogError(
+                "order-publish-failed: {OrderId} {Message}",
+                orderId,
+                exception.Message
+            );
+            if (!await TryMarkOrderFailed(orderId, context))
+            {
+                // The conditional update loses only when the processor already
+                // moved this order on, so the purchase was in fact accepted.
+                return Json(202, new { orderId, status = "processed" });
+            }
+            return Json(503, new
+            {
+                message = "The order was not accepted. Please retry the purchase.",
+            });
+        }
 
         return Json(202, new { orderId, status = "pending", order = pendingOrder });
     }
@@ -136,6 +158,25 @@ public sealed class Function
     {
         var orders = await _repository.ListBuyerOrders(RequiredClaim(claims, "sub"));
         return Json(200, new { items = orders });
+    }
+
+    private async Task<bool> TryMarkOrderFailed(string orderId, ILambdaContext context)
+    {
+        try
+        {
+            return await _repository.MarkOrderFailed(orderId);
+        }
+        catch (Exception exception)
+        {
+            context.Logger.LogError(
+                "order-mark-failed-error: {OrderId} {Message}",
+                orderId,
+                exception.Message
+            );
+            // The order state is unknown here, so keep the retry answer that the
+            // publish failure already gives the client.
+            return true;
+        }
     }
 
     private static string RequiredClaim(IDictionary<string, string> claims, string name) =>
