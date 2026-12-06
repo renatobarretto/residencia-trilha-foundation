@@ -74,6 +74,39 @@ public sealed class DynamoCommerceRepository : ICommerceRepository
         });
     }
 
+    public async Task<bool> MarkOrderFailed(string orderId)
+    {
+        try
+        {
+            await _dynamoDb.UpdateItemAsync(new UpdateItemRequest
+            {
+                TableName = _tableName,
+                Key = new Dictionary<string, AttributeValue>
+                {
+                    ["pk"] = new() { S = $"ORDER#{orderId}" },
+                },
+                UpdateExpression = "SET #status = :failed",
+                // The order stays pending only while it has no message in flight, so a
+                // concurrent processor write wins and this compensation does nothing.
+                ConditionExpression = "attribute_exists(pk) AND #status = :pending",
+                ExpressionAttributeNames = new Dictionary<string, string>
+                {
+                    ["#status"] = "status",
+                },
+                ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+                {
+                    [":failed"] = new() { S = "failed" },
+                    [":pending"] = new() { S = "pending" },
+                },
+            });
+            return true;
+        }
+        catch (ConditionalCheckFailedException)
+        {
+            return false;
+        }
+    }
+
     public Task<IReadOnlyList<SellerOrder>> ListSellerOrders(string sellerId) =>
         ListOrders("sellerId", sellerId);
 

@@ -65,6 +65,14 @@ Cada item de produto mantém `imageKeys`, uma lista com até oito chaves do S3.
 A Lambda de catálogo gera uma URL de upload para cada arquivo e URLs temporárias
 de leitura para montar o carrossel no frontend.
 
+Se a publicação na SQS falhar depois de gravar o pedido, a Lambda de pedidos
+muda o item para `failed` e responde `503` com uma mensagem que pede nova
+tentativa. O comprador não fica com um pedido `pending` que a processadora nunca
+vai receber, e uma nova tentativa cria um pedido novo em vez de repetir o
+anterior. A mudança de status é condicional a `pending`: se a processadora já
+tiver mudado o pedido para `processed`, a Lambda responde `202` com o pedido
+processado, para que o comprador não repita uma compra aceita.
+
 ## Rotas do API Gateway
 
 Todos os métodos usam o Cognito user pool authorizer. Como esta sprint não cria
